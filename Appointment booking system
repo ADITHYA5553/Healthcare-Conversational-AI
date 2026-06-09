@@ -1,0 +1,255 @@
+import os
+import tempfile
+import streamlit as st
+
+from backend.database import Base, engine
+from backend.tools import (
+    add_doctor,
+    add_availability,
+    get_all_doctors,
+    get_available_slots,
+    book_appointment,
+)
+from backend.llm import ask_ollama
+from backend.speech import transcribe, speak
+
+# Create database tables
+Base.metadata.create_all(bind=engine)
+
+st.set_page_config(
+    page_title="AI Hospital Receptionist",
+    layout="wide"
+)
+
+st.title("🏥 AI Hospital Appointment Booking System")
+
+menu = st.sidebar.selectbox(
+    "Menu",
+    ["Chat", "Admin", "Book Appointment"]
+)
+
+# =========================================================
+# CHAT
+# =========================================================
+if menu == "Chat":
+    st.header("🤖 AI Receptionist")
+
+    # ---------------- TEXT CHAT ----------------
+    st.subheader("⌨️ Type Your Message")
+
+    text_input = st.text_input("Enter your message")
+
+    if st.button("Send") and text_input:
+        with st.spinner("AI is thinking..."):
+            reply = ask_ollama(text_input)
+
+        st.markdown("### 🤖 Response")
+        st.success(reply)
+
+        with st.spinner("Speaking response..."):
+            speak(reply)
+
+    st.divider()
+
+    # ---------------- VOICE CHAT ----------------
+    st.subheader("🎤 Voice Chat")
+
+    st.info(
+        "Speak for up to 5 seconds. Once you stop recording, "
+        "the AI will respond automatically."
+    )
+
+    audio = st.audio_input("Click the microphone and record")
+
+    if audio is not None:
+
+        # Save uploaded audio temporarily
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=".wav"
+        ) as tmp:
+            tmp.write(audio.read())
+            audio_path = tmp.name
+
+        # Transcribe speech
+        with st.spinner("Transcribing speech..."):
+            transcribed_text = transcribe(audio_path)
+
+        # Remove temp file
+        try:
+            os.remove(audio_path)
+        except Exception:
+            pass
+
+        if transcribed_text and transcribed_text.strip():
+
+            st.markdown("### 📝 You Said")
+            st.info(transcribed_text)
+
+            # Generate AI response
+            with st.spinner("AI is thinking..."):
+                reply = ask_ollama(transcribed_text)
+
+            st.markdown("### 🤖 Response")
+            st.success(reply)
+
+            # Speak response
+            with st.spinner("Speaking response..."):
+                speak(reply)
+
+        else:
+            st.warning(
+                "Could not detect speech. Please try again."
+            )
+
+# =========================================================
+# ADMIN
+# =========================================================
+elif menu == "Admin":
+
+    st.header("⚙️ Admin Panel")
+
+    # Add Doctor
+    st.subheader("➕ Add Doctor")
+
+    name = st.text_input("Doctor Name")
+    specialization = st.text_input("Specialization")
+    experience = st.number_input(
+        "Experience (years)",
+        min_value=0,
+        max_value=50,
+        value=5
+    )
+
+    fee = st.number_input(
+        "Consultation Fee",
+        min_value=100,
+        max_value=5000,
+        value=500
+    )
+
+    if st.button("Add Doctor"):
+
+        if name and specialization:
+
+            doctor_id = add_doctor(
+                name,
+                specialization,
+                experience,
+                fee
+            )
+
+            st.success(
+                f"Doctor added successfully with ID {doctor_id}"
+            )
+
+        else:
+            st.warning(
+                "Please fill all required fields."
+            )
+
+    # Add Availability
+    st.subheader("📅 Add Availability")
+
+    doctors = get_all_doctors()
+
+    if doctors:
+
+        doctor_map = {
+            f"{d.id} - {d.name} ({d.specialization})": d.id
+            for d in doctors
+        }
+
+        selected = st.selectbox(
+            "Select Doctor",
+            list(doctor_map.keys())
+        )
+
+        date = st.date_input("Date")
+        time_slot = st.text_input(
+            "Time Slot",
+            "10:00 AM"
+        )
+
+        if st.button("Add Slot"):
+
+            add_availability(
+                doctor_map[selected],
+                str(date),
+                time_slot
+            )
+
+            st.success(
+                "Availability added successfully."
+            )
+
+    else:
+        st.info(
+            "Please add doctors first."
+        )
+
+# =========================================================
+# BOOK APPOINTMENT
+# =========================================================
+elif menu == "Book Appointment":
+
+    st.header("📋 Book Appointment")
+
+    slots = get_available_slots()
+
+    if not slots:
+
+        st.warning("No slots available.")
+
+    else:
+
+        slot_map = {}
+
+        for slot, doctor in slots:
+
+            label = (
+                f"Slot {slot.id}: "
+                f"{doctor.name} - "
+                f"{doctor.specialization} - "
+                f"{slot.date} "
+                f"{slot.time_slot}"
+            )
+
+            slot_map[label] = slot.id
+
+        selected_slot = st.selectbox(
+            "Choose Slot",
+            list(slot_map.keys())
+        )
+
+        patient_name = st.text_input(
+            "Patient Name"
+        )
+
+        phone = st.text_input(
+            "Phone Number"
+        )
+
+        if st.button("Confirm Booking"):
+
+            if patient_name:
+
+                success = book_appointment(
+                    patient_name,
+                    phone,
+                    slot_map[selected_slot]
+                )
+
+                if success:
+                    st.success(
+                        "Appointment booked successfully."
+                    )
+                else:
+                    st.error(
+                        "Slot already booked."
+                    )
+
+            else:
+                st.warning(
+                    "Please enter patient name."
+                )
