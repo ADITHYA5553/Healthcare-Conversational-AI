@@ -10,9 +10,176 @@ from utils.text_to_speech import speak
 from utils.llm_classifier import classify_intent
 from utils.qa import answer_question
 
+# =========================================================
+# Page Configuration
+# =========================================================
 st.set_page_config(
     page_title="First Aid Voice Assistant",
     layout="wide"
 )
 
-st.title("🩺 First Aid
+st.title("🩺 First Aid Guidance Voice Assistant")
+
+# =========================================================
+# Load First Aid Data
+# =========================================================
+with open(
+    "data/first_aid_data.json",
+    "r",
+    encoding="utf-8"
+) as f:
+    data = json.load(f)
+
+# =========================================================
+# Session State
+# =========================================================
+if "current_topic" not in st.session_state:
+    st.session_state.current_topic = None
+
+if "text_input" not in st.session_state:
+    st.session_state.text_input = ""
+
+# =========================================================
+# Audio Recording Function
+# =========================================================
+def record_audio(
+    duration=5,
+    filename="audio/input.wav"
+):
+    os.makedirs("audio", exist_ok=True)
+
+    fs = 44100
+
+    recording = sd.rec(
+        int(duration * fs),
+        samplerate=fs,
+        channels=1,
+        dtype="int16"
+    )
+
+    sd.wait()
+
+    write(
+        filename,
+        fs,
+        recording
+    )
+
+# =========================================================
+# Input Section
+# =========================================================
+st.subheader("Ask for First Aid Guidance")
+
+text_input = st.text_input(
+    "Type your request",
+    value=st.session_state.text_input,
+    placeholder="Example: Someone is choking"
+)
+
+process_guidance = False
+
+# =========================================================
+# Voice Input
+# =========================================================
+if st.button("🎤 Record Voice (5 seconds)"):
+
+    with st.spinner("Recording..."):
+        record_audio()
+
+    with st.spinner("Transcribing..."):
+        recognized_text = transcribe()
+
+    st.session_state.text_input = recognized_text
+    text_input = recognized_text
+
+    st.success(
+        f"Recognized: {recognized_text}"
+    )
+
+    process_guidance = True
+
+# =========================================================
+# Manual Text Input
+# =========================================================
+if st.button("Get Guidance"):
+
+    st.session_state.text_input = text_input
+    process_guidance = True
+
+# =========================================================
+# Main Processing
+# =========================================================
+if process_guidance and text_input:
+
+    topics = list(data.keys())
+
+    topic = classify_intent(
+        text_input,
+        topics
+    )
+
+    if topic and topic in data:
+
+        st.session_state.current_topic = topic
+
+        item = data[topic]
+
+        st.success(
+            f"Detected Topic: "
+            f"{topic.replace('_', ' ').title()}"
+        )
+
+        # Display Video
+        if os.path.exists(item["video"]):
+            st.video(item["video"])
+        else:
+            st.warning(
+                f"Video not found: {item['video']}"
+            )
+
+        # Display Instructions
+        st.subheader("Instructions")
+        st.write(item["instructions"])
+
+        # Voice Output
+        with st.spinner("Speaking instructions..."):
+            speak(item["instructions"])
+
+    else:
+        st.error(
+            "Could not identify the first aid topic."
+        )
+
+# =========================================================
+# Follow-Up Questions
+# =========================================================
+if st.session_state.current_topic:
+
+    topic = st.session_state.current_topic
+
+    instructions = data[topic]["instructions"]
+
+    st.divider()
+
+    st.subheader("Ask Follow-Up Questions")
+
+    question = st.text_input(
+        "Question",
+        placeholder="Example: Should I use ice?",
+        key="followup"
+    )
+
+    if st.button("Answer Question") and question:
+
+        with st.spinner("Thinking..."):
+
+            answer = answer_question(
+                topic,
+                instructions,
+                question
+            )
+
+        st.write(answer)
+
+        with st.spinner("Speaking answer..."):
+            speak(answer)
