@@ -1,141 +1,18 @@
-import json 
-import os 
-Healthcare Conversational AI with Critical Response And Patient Services 2025-2026 
-Page 30 Dept. of AI&ML, BGSIT, BG Nagar 
- 
- 
-import streamlit as st 
-import sounddevice as sd 
-from scipy.io.wavfile import write 
- 
-from utils.speech_to_text import transcribe 
-from utils.text_to_speech import speak 
-from utils.llm_classifier import classify_intent 
-from utils.qa import answer_question 
- 
-st.set_page_config(page_title="First Aid Voice Assistant", layout="wide") 
-st.title("🩺 First Aid Guidance Voice Assistant") 
- 
-# Load data 
-with open("data/first_aid_data.json", "r", encoding="utf-8") as f: 
-    data = json.load(f) 
- 
-# Session state 
-if "current_topic" not in st.session_state: 
-    st.session_state.current_topic = None 
- 
-if "text_input" not in st.session_state: 
-    st.session_state.text_input = "" 
- 
-# Record function 
-def record_audio(duration=5, filename="audio/input.wav"): 
-    os.makedirs("audio", exist_ok=True) 
-    fs = 44100 
-    recording = sd.rec( 
-        int(duration * fs), 
-        samplerate=fs, 
-        channels=1, 
-        dtype="int16" 
-    ) 
-    sd.wait() 
-    write(filename, fs, recording) 
- 
-# Input section 
-st.subheader("Ask for First Aid Guidance") 
- 
-text_input = st.text_input( 
-    "Type your request", 
-    value=st.session_state.text_input, 
-    placeholder="Example: Someone is choking" 
-) 
- 
-# Control flag 
-process_guidance = False 
- 
-# Voice input 
-if st.button("🎤 Record Voice (5 seconds)"): 
-Healthcare Conversational AI with Critical Response And Patient Services 2025-2026 
-Page 31 Dept. of AI&ML, BGSIT, BG Nagar 
- 
- 
-    with st.spinner("Recording..."): 
-        record_audio() 
- 
-    with st.spinner("Transcribing..."): 
-        recognized_text = transcribe() 
- 
-    st.session_state.text_input = recognized_text 
-    text_input = recognized_text 
- 
-    st.success(f"Recognized: {recognized_text}") 
- 
-    # Automatically process guidance 
-    process_guidance = True 
- 
-# Manual text input 
-if st.button("Get Guidance"): 
-    st.session_state.text_input = text_input 
-    process_guidance = True 
- 
-# Main processing 
-if process_guidance and text_input: 
-    topics = list(data.keys()) 
-    topic = classify_intent(text_input, topics) 
- 
-    if topic and topic in data: 
-        st.session_state.current_topic = topic 
-        item = data[topic] 
- 
-        st.success( 
-            f"Detected topic: {topic.replace('_', ' ').title()}" 
-        ) 
- 
-        # Show video 
-        if os.path.exists(item["video"]): 
-            st.video(item["video"]) 
-        else: 
-            st.warning(f"Video not found: {item['video']}") 
- 
-        # Show instructions 
-        st.subheader("Instructions") 
-        st.write(item["instructions"]) 
- 
-        # Automatically speak instructions 
-        with st.spinner("Speaking instructions..."): 
-            speak(item["instructions"]) 
- 
-    else: 
-        st.error("Could not identify the first aid topic.") 
- 
-# Follow-up questions 
-Healthcare Conversational AI with Critical Response And Patient Services 2025-2026 
-Page 32 Dept. of AI&ML, BGSIT, BG Nagar 
- 
- 
-if st.session_state.current_topic: 
-    topic = st.session_state.current_topic 
-    instructions = data[topic]["instructions"] 
- 
-    st.divider() 
-    st.subheader("Ask Follow-Up Questions") 
- 
-    question = st.text_input( 
-        "Question", 
-        placeholder="Example: Should I use ice?", 
-        key="followup" 
-    ) 
- 
-    if st.button("Answer Question") and question: 
-        with st.spinner("Thinking..."): 
-            answer = answer_question( 
-                topic, 
-                instructions, 
-                question 
-            ) 
- 
-        # Show answer 
-        st.write(answer) 
- 
-        # Automatically speak answer 
-        with st.spinner("Speaking answer..."): 
-            speak(answer)
+import json
+import os
+
+import streamlit as st
+import sounddevice as sd
+from scipy.io.wavfile import write
+
+from utils.speech_to_text import transcribe
+from utils.text_to_speech import speak
+from utils.llm_classifier import classify_intent
+from utils.qa import answer_question
+
+st.set_page_config(
+    page_title="First Aid Voice Assistant",
+    layout="wide"
+)
+
+st.title("🩺 First Aid
