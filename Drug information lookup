@@ -1,0 +1,157 @@
+import os
+import tempfile
+import threading
+import streamlit as st
+
+from rag_pipeline import DrugRAG
+from ocr_module import detect_drug_name
+from speech_module import listen
+from tts_module import speak
+
+st.set_page_config(
+    page_title="Drug Information Assistant",
+    layout="wide"
+)
+
+@st.cache_resource
+def load_rag():
+    return DrugRAG()
+
+rag = load_rag()
+
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+st.title("Drug Information Lookup System")
+st.write("RAG + OCR + Voice + Ollama")
+
+# =========================================================
+# Sidebar
+# =========================================================
+with st.sidebar:
+    st.header("Input Options")
+
+    voice_button = st.button("🎤 Ask by Voice")
+
+    uploaded_file = st.file_uploader(
+        "Upload medicine image",
+        type=["png", "jpg", "jpeg"]
+    )
+
+    auto_speak = st.checkbox(
+        "Enable Voice Output",
+        value=True
+    )
+
+# =========================================================
+# OCR Processing
+# =========================================================
+if uploaded_file:
+
+    with tempfile.NamedTemporaryFile(
+        delete=False,
+        suffix=".jpg"
+    ) as tmp:
+        tmp.write(uploaded_file.read())
+        temp_path = tmp.name
+
+    st.image(
+        temp_path,
+        caption="Uploaded Image",
+        width=300
+    )
+
+    with st.spinner("Extracting text using OCR..."):
+        extracted_text = detect_drug_name(temp_path)
+
+    st.success(f"OCR Extracted: {extracted_text}")
+
+    if extracted_text:
+
+        response = rag.ask(
+            f"Provide detailed information about this drug: "
+            f"{extracted_text}"
+        )
+
+        st.session_state.messages.append({
+            "role": "user",
+            "content": extracted_text
+        })
+
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": response
+        })
+
+        if auto_speak:
+            threading.Thread(
+                target=speak,
+                args=(response,),
+                daemon=True
+            ).start()
+
+    os.remove(temp_path)
+
+# =========================================================
+# Voice Input
+# =========================================================
+if voice_button:
+
+    with st.spinner("Listening..."):
+        query = listen()
+
+    if query:
+
+        st.session_state.messages.append({
+            "role": "user",
+            "content": query
+        })
+
+        response = rag.ask(query)
+
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": response
+        })
+
+        if auto_speak:
+            threading.Thread(
+                target=speak,
+                args=(response,),
+                daemon=True
+            ).start()
+
+# =========================================================
+# Chat Input
+# =========================================================
+user_input = st.chat_input(
+    "Ask about any medicine..."
+)
+
+if user_input:
+
+    st.session_state.messages.append({
+        "role": "user",
+        "content": user_input
+    })
+
+    response = rag.ask(user_input)
+
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": response
+    })
+
+    if auto_speak:
+        threading.Thread(
+            target=speak,
+            args=(response,),
+            daemon=True
+        ).start()
+
+# =========================================================
+# Display Chat History
+# =========================================================
+for message in st.session_state.messages:
+    with st.chat_message(message["role"]):
+        st.write(message["content"])
