@@ -1,0 +1,16 @@
+streamlit
+langchain
+langchain-community
+langchain-ollama
+sentence-transformers
+chromadb
+torch
+scipy
+sounddevice
+faster-whisper
+speechrecognition
+pyttsx3
+pytesseract
+pillow
+sqlalchemy
+ollama
